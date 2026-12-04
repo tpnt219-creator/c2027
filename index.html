@@ -23,6 +23,16 @@
         .tab-panel.active {
             display: block;
         }
+        .zh-hover-target {
+            cursor: pointer;
+            border-radius: 6px;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            -webkit-touch-callout: none;
+            user-select: none;
+        }
+        .zh-hover-target:hover {
+            background-color: rgba(245, 158, 11, 0.22);
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -415,8 +425,8 @@
                         Xóa toàn bộ danh sách
                     </button>
                 </div>
-
-                <div id="mistakes-list" class="space-y-2.5"></div>
+                    <div id="mistakes-list" class="space-y-2.5"></div>
+                </div>
             </div>
         </section>
 
@@ -473,6 +483,45 @@
             </div>
         </section>
     </main>
+
+    <!-- Popover Tra Cứu Chữ Hán Khi Rê Chuột / Nhấn Giữ -->
+    <div id="zh-lookup-popover" class="hidden fixed z-50 w-80 max-w-[calc(100vw-24px)] rounded-2xl bg-slate-900 text-white border border-amber-400/50 shadow-2xl p-4 space-y-2.5" role="dialog" aria-label="Thông tin chi tiết chữ Hán">
+        <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div id="zh-pop-char" class="w-12 h-12 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-2xl zh-font flex items-center justify-center shrink-0">
+                    禽
+                </div>
+                <div>
+                    <div id="zh-pop-pinyin" class="text-sm font-extrabold text-amber-300">qín (Thanh 2)</div>
+                    <div id="zh-pop-meaning" class="text-sm font-bold text-white">gia cầm / loài chim</div>
+                    <div id="zh-pop-hsk" class="text-[11px] text-slate-300 font-semibold">Tham chiếu: HSK 1 • Gia cầm</div>
+                </div>
+            </div>
+            <button type="button" onclick="hideZhLookupPopover()" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs flex items-center justify-center" aria-label="Đóng bảng tra cứu">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-slate-800/90 border border-slate-700 space-y-1 text-xs">
+            <div><span class="text-amber-300 font-bold">Bộ thủ / Thành phần:</span> <span id="zh-pop-radical" class="text-slate-100">...</span></div>
+            <div><span class="text-emerald-300 font-bold">Mẹo nhớ &amp; Ngữ cảnh:</span> <span id="zh-pop-note" class="text-slate-200">...</span></div>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 pt-0.5">
+            <button type="button" id="zh-pop-speak-btn" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold">
+                <i class="fa-solid fa-volume-high mr-1"></i> Nghe đọc
+            </button>
+            <button type="button" id="zh-pop-write-btn" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold">
+                <i class="fa-solid fa-pen-nib mr-1"></i> Tập viết
+            </button>
+            <button type="button" id="zh-pop-save-btn" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">
+                <i class="fa-solid fa-bookmark mr-1"></i> Lưu ôn tập
+            </button>
+        </div>
+        <div class="text-[10px] text-slate-400">
+            Mẹo: Trên máy tính rê chuột vào chữ Hán; trên điện thoại nhấn giữ khoảng 0.45s để mở bảng này.
+        </div>
+    </div>
 
     <script>
         const STORAGE_KEY = 'poultry_hsk_chinese_app_v1';
@@ -2610,6 +2659,269 @@
         }
         window.askAiAboutCurrentLesson = askAiAboutCurrentLesson;
 
+        // Từ điển tra cứu nhanh từng chữ Hán khi rê chuột hoặc nhấn giữ trên điện thoại
+        const ZH_CHAR_DICTIONARY = {
+            '妈': { py: 'mā (Thanh 1)', vi: 'mẹ', hsk: 'HSK 1', radical: '女 (nữ - phụ nữ) + 马', note: 'Thanh 1 ngang cao đều; ví dụ: 妈妈 (māma - mẹ).' },
+            '麻': { py: 'má (Thanh 2)', vi: 'cây gai / tê', hsk: 'HSK 2', radical: '麻 (bộ ma)', note: 'Thanh 2 đi lên rõ ràng.' },
+            '马': { py: 'mǎ (Thanh 3)', vi: 'con ngựa', hsk: 'HSK 1', radical: '马 (bộ mã - ngựa)', note: 'Thanh 3 hạ thấp rồi nâng nhẹ.' },
+            '骂': { py: 'mà (Thanh 4)', vi: 'mắng / quở trách', hsk: 'HSK 3', radical: '口 (khẩu - miệng) + 马', note: 'Thanh 4 rơi dứt khoát từ cao xuống thấp.' },
+            '鸡': { py: 'jī (Thanh 1)', vi: 'gà', hsk: 'HSK 1', radical: '鸟 / 隹 (chim)', note: 'Âm j không bật hơi; ghép 肉鸡 (gà thịt), 蛋鸡 (gà đẻ).' },
+            '鸭': { py: 'yā (Thanh 1)', vi: 'vịt', hsk: 'HSK 1', radical: '鸟 (điểu - chim)', note: 'Thanh 1 cao đều; dùng cho đàn vịt nuôi.' },
+            '禽': { py: 'qín (Thanh 2)', vi: 'gia cầm / loài chim', hsk: 'HSK 3–4', radical: '今 + 禸', note: 'q bật hơi mạnh; 家禽 (jiāqín) nghĩa là gia cầm.' },
+            '抗': { py: 'kàng (Thanh 4)', vi: 'kháng / chống lại', hsk: 'HSK 2–3', radical: '扌 (thủ - tay)', note: 'k bật hơi; thường gặp trong 抗体 (kháng thể) và 抗病 (kháng bệnh).' },
+            '一': { py: 'yī (Thanh 1)', vi: 'một / số 1', hsk: 'HSK 1', radical: '一 (bộ nhất)', note: 'Một nét ngang kéo từ trái sang phải.' },
+            '十': { py: 'shí (Thanh 2)', vi: 'mười / số 10', hsk: 'HSK 1', radical: '十 (bộ thập)', note: 'Ngang trước sổ sau.' },
+            '人': { py: 'rén (Thanh 2)', vi: 'người', hsk: 'HSK 1', radical: '人 (bộ nhân)', note: 'Nét phẩy trái trước, nét mác phải sau.' },
+            '鸟': { py: 'niǎo (Thanh 3)', vi: 'chim / loài có cánh', hsk: 'HSK 1', radical: '鸟 (bộ điểu)', note: 'Hình ảnh mô phỏng dáng chim.' },
+            '苗': { py: 'miáo (Thanh 2)', vi: 'mầm / vắc xin', hsk: 'HSK 2', radical: '艹 (thảo - cỏ) + 田', note: 'Xuất hiện trong 疫苗 (yìmiáo - vắc xin).' },
+            '病': { py: 'bìng (Thanh 4)', vi: 'bệnh / bệnh lý', hsk: 'HSK 1–2', radical: '疒 (nạch - bệnh tật)', note: 'Bộ bệnh 疒 gợi ý từ liên quan sức khỏe, bệnh lý.' },
+            '肿': { py: 'zhǒng (Thanh 3)', vi: 'sưng / sưng phồng', hsk: 'HSK 3', radical: '月 (nhục - thịt) + 中', note: 'Bộ nhục 月 gợi mô/cơ quan; 肿大 nghĩa là sưng to.' },
+            '保': { py: 'bǎo (Thanh 3)', vi: 'bảo vệ / giữ gìn', hsk: 'HSK 2', radical: '亻 (nhân đứng) + 呆', note: 'Dùng trong 保护 (bảo hộ) và 保住 (giữ vững / giữ đầu con).' },
+            '疫': { py: 'yì (Thanh 4)', vi: 'dịch bệnh / phòng dịch', hsk: 'HSK 2–3', radical: '疒 (bệnh tật)', note: 'Ghép với 苗 thành 疫苗 (vắc xin), với 情 thành 疫情 (dịch tễ).' },
+            '体': { py: 'tǐ (Thanh 3)', vi: 'thể / cơ thể', hsk: 'HSK 1–2', radical: '亻 (nhân đứng) + 本', note: 'Ghép với 抗 thành 抗体 (kàngtǐ - kháng thể).' },
+            '率': { py: 'lǜ (Thanh 4)', vi: 'tỷ lệ / suất', hsk: 'HSK 3', radical: '玄 + 亠', note: '保护率 (tỷ lệ bảo hộ), 成活率 (tỷ lệ sống / giữ đầu con).' },
+            '囊': { py: 'náng (Thanh 2)', vi: 'túi / bao', hsk: 'HSK 4', radical: '口 + 一 + 冖 + 襄', note: 'Gặp trong 法氏囊 (Fǎshìnáng - túi Fabricius).' },
+            '生': { py: 'shēng (Thanh 1)', vi: 'sinh / sống / sinh sản', hsk: 'HSK 1', radical: '生 (bộ sinh)', note: '生物安全 (shēngwù ānquán - an toàn sinh học).' },
+            '全': { py: 'quán (Thanh 2)', vi: 'toàn vẹn / an toàn', hsk: 'HSK 2', radical: '入 + 王', note: '安全 (ānquán - an toàn).' }
+        };
+
+        let activeLookupChar = '禽';
+        let activeLookupData = null;
+        let zhHoverHideTimer = null;
+        let zhLongPressTimer = null;
+        let zhPopoverObserverQueued = false;
+
+        function buildCharLookupInfo(ch) {
+            if (ZH_CHAR_DICTIONARY[ch]) {
+                return { char: ch, ...ZH_CHAR_DICTIONARY[ch] };
+            }
+            return {
+                char: ch,
+                py: 'Pinyin / Thanh điệu',
+                vi: 'Chữ Hán trong ngữ cảnh bài học',
+                hsk: 'HSK 1–4',
+                radical: 'Nhấn "Tập viết" để xem thứ tự nét',
+                note: 'Nghe phát âm mẫu hoặc mở Trợ Lý AI để giải thích sâu thêm về chữ này.'
+            };
+        }
+
+        function positionZhPopoverNearElement(el, touchPoint = null) {
+            const pop = document.getElementById('zh-lookup-popover');
+            if (!pop) return;
+            pop.classList.remove('hidden');
+
+            const rect = el ? el.getBoundingClientRect() : null;
+            const popWidth = Math.min(320, window.innerWidth - 24);
+            const popHeight = pop.offsetHeight || 220;
+
+            let left = 12;
+            let top = 12;
+
+            if (touchPoint && typeof touchPoint.clientX === 'number') {
+                left = touchPoint.clientX - popWidth / 2;
+                top = touchPoint.clientY - popHeight - 16;
+            } else if (rect) {
+                left = rect.left + rect.width / 2 - popWidth / 2;
+                top = rect.top - popHeight - 10;
+            }
+
+            if (top < 72) {
+                top = rect ? rect.bottom + 10 : 80;
+            }
+            left = Math.max(12, Math.min(left, window.innerWidth - popWidth - 12));
+            top = Math.max(12, Math.min(top, window.innerHeight - popHeight - 12));
+
+            pop.style.left = `${Math.round(left)}px`;
+            pop.style.top = `${Math.round(top)}px`;
+        }
+
+        function showZhLookupForChar(ch, sourceEl = null, touchPoint = null) {
+            if (!ch || !/[\u4e00-\u9fff]/.test(ch)) return;
+            if (zhHoverHideTimer) {
+                clearTimeout(zhHoverHideTimer);
+                zhHoverHideTimer = null;
+            }
+            activeLookupChar = ch;
+            activeLookupData = buildCharLookupInfo(ch);
+
+            const charEl = document.getElementById('zh-pop-char');
+            const pyEl = document.getElementById('zh-pop-pinyin');
+            const viEl = document.getElementById('zh-pop-meaning');
+            const hskEl = document.getElementById('zh-pop-hsk');
+            const radEl = document.getElementById('zh-pop-radical');
+            const noteEl = document.getElementById('zh-pop-note');
+
+            if (charEl) charEl.textContent = activeLookupData.char;
+            if (pyEl) pyEl.textContent = activeLookupData.py;
+            if (viEl) viEl.textContent = activeLookupData.vi;
+            if (hskEl) hskEl.textContent = `Tham chiếu: ${activeLookupData.hsk}`;
+            if (radEl) radEl.textContent = activeLookupData.radical;
+            if (noteEl) noteEl.textContent = activeLookupData.note;
+
+            positionZhPopoverNearElement(sourceEl, touchPoint);
+        }
+
+        function scheduleHideZhPopover() {
+            if (zhHoverHideTimer) clearTimeout(zhHoverHideTimer);
+            zhHoverHideTimer = setTimeout(() => {
+                const pop = document.getElementById('zh-lookup-popover');
+                if (pop && !pop.matches(':hover')) {
+                    pop.classList.add('hidden');
+                }
+            }, 220);
+        }
+
+        function hideZhLookupPopover() {
+            if (zhHoverHideTimer) {
+                clearTimeout(zhHoverHideTimer);
+                zhHoverHideTimer = null;
+            }
+            const pop = document.getElementById('zh-lookup-popover');
+            if (pop) pop.classList.add('hidden');
+        }
+        window.hideZhLookupPopover = hideZhLookupPopover;
+
+        function wrapChineseCharsInElement(rootEl) {
+            if (!rootEl) return;
+            const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
+                acceptNode(node) {
+                    if (!node.nodeValue || !/[\u4e00-\u9fff]/.test(node.nodeValue)) {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    const parent = node.parentElement;
+                    if (!parent) return NodeFilter.FILTER_REJECT;
+                    if (parent.closest('script, style, textarea, input, select, #zh-lookup-popover, .zh-hover-target')) {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            });
+
+            const textNodes = [];
+            let currentNode;
+            while ((currentNode = walker.nextNode())) {
+                textNodes.push(currentNode);
+            }
+
+            textNodes.forEach((textNode) => {
+                const text = textNode.nodeValue;
+                const frag = document.createDocumentFragment();
+                for (let i = 0; i < text.length; i++) {
+                    const ch = text[i];
+                    if (/[\u4e00-\u9fff]/.test(ch)) {
+                        const span = document.createElement('span');
+                        span.className = 'zh-hover-target';
+                        span.setAttribute('data-zh-char', ch);
+                        span.textContent = ch;
+                        frag.appendChild(span);
+                    } else {
+                        frag.appendChild(document.createTextNode(ch));
+                    }
+                }
+                if (textNode.parentNode) {
+                    textNode.parentNode.replaceChild(frag, textNode);
+                }
+            });
+        }
+
+        function queueEnhanceChineseLookup() {
+            if (zhPopoverObserverQueued) return;
+            zhPopoverObserverQueued = true;
+            requestAnimationFrame(() => {
+                zhPopoverObserverQueued = false;
+                wrapChineseCharsInElement(document.body);
+            });
+        }
+
+        function initChineseHoverAndLongPressLookup() {
+            wrapChineseCharsInElement(document.body);
+
+            const observer = new MutationObserver(() => {
+                queueEnhanceChineseLookup();
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+
+            // Rê chuột trên máy tính
+            document.addEventListener('mouseover', (event) => {
+                const target = event.target.closest('.zh-hover-target');
+                if (target) {
+                    const ch = target.getAttribute('data-zh-char');
+                    showZhLookupForChar(ch, target, null);
+                }
+            });
+
+            document.addEventListener('mouseout', (event) => {
+                const target = event.target.closest('.zh-hover-target');
+                if (target) {
+                    scheduleHideZhPopover();
+                }
+            });
+
+            // Nhấn giữ trên điện thoại / cảm ứng (450ms)
+            document.addEventListener('touchstart', (event) => {
+                const target = event.target.closest('.zh-hover-target');
+                if (!target) return;
+                const touch = event.touches && event.touches[0] ? event.touches[0] : null;
+                const ch = target.getAttribute('data-zh-char');
+                if (zhLongPressTimer) clearTimeout(zhLongPressTimer);
+                zhLongPressTimer = setTimeout(() => {
+                    showZhLookupForChar(ch, target, touch ? { clientX: touch.clientX, clientY: touch.clientY } : null);
+                }, 450);
+            }, { passive: true });
+
+            document.addEventListener('touchend', () => {
+                if (zhLongPressTimer) {
+                    clearTimeout(zhLongPressTimer);
+                    zhLongPressTimer = null;
+                }
+            }, { passive: true });
+
+            document.addEventListener('touchmove', () => {
+                if (zhLongPressTimer) {
+                    clearTimeout(zhLongPressTimer);
+                    zhLongPressTimer = null;
+                }
+            }, { passive: true });
+
+            // Giữ bảng mở khi rê chuột vào bên trong bảng tra cứu
+            const popEl = document.getElementById('zh-lookup-popover');
+            if (popEl) {
+                popEl.addEventListener('mouseenter', () => {
+                    if (zhHoverHideTimer) {
+                        clearTimeout(zhHoverHideTimer);
+                        zhHoverHideTimer = null;
+                    }
+                });
+                popEl.addEventListener('mouseleave', () => {
+                    scheduleHideZhPopover();
+                });
+            }
+
+            // Nút thao tác trong bảng tra cứu
+            document.getElementById('zh-pop-speak-btn')?.addEventListener('click', () => {
+                speakText(activeLookupChar, 0.85);
+            });
+
+            document.getElementById('zh-pop-write-btn')?.addEventListener('click', () => {
+                const writerInput = document.getElementById('writer-char-input');
+                if (writerInput) writerInput.value = activeLookupChar;
+                hideZhLookupPopover();
+                switchTab('studio');
+                initHanziWriter();
+            });
+
+            document.getElementById('zh-pop-save-btn')?.addEventListener('click', () => {
+                const info = activeLookupData || buildCharLookupInfo(activeLookupChar);
+                addMistakeItem({
+                    zh: info.char,
+                    py: info.py,
+                    vi: info.vi,
+                    reason: 'Lưu nhanh từ bảng tra cứu chữ Hán'
+                });
+                showNotice(`Đã lưu chữ "${info.char}" vào Ôn Lỗi Sai.`, 'info');
+            });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             loadStateFromStorage();
             syncBeginnerModeUI();
@@ -2620,6 +2932,7 @@
             renderJackySongButtons();
             renderMistakesList();
             splitChineseDocument();
+            initChineseHoverAndLongPressLookup();
         });
     </script>
 </body>
